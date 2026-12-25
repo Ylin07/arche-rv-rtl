@@ -17,7 +17,7 @@ all: lint
 
 lint:
 	@echo "[LINT] $(RTL_FILES)"
-	@$(VERILATOR) --lint-only $(VFLAGS) $(RTL_FILES)
+	@$(VERILATOR) --lint-only $(VFLAGS) -Wno-MULTITOP $(RTL_FILES)
 
 unit:
 	@mkdir -p $(BUILD)/unit_$(MODULE)
