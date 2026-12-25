@@ -33,7 +33,7 @@ format:
 	$(if $(SIM_FILES),@$(CLANG_FMT) -i $(SIM_FILES))
 
 format-check:
-	$(if $(RTL_FILES),@$(VERIBLE_FMT) $(VERIBLE_OPT) --verify $(RTL_FILES))
+	@for f in $(RTL_FILES); do $(VERIBLE_FMT) $(VERIBLE_OPT) --verify $$f || exit 1; done
 	$(if $(SIM_FILES),@$(CLANG_FMT) --dry-run --Werror $(SIM_FILES))
 
 clean:
