@@ -1,0 +1,40 @@
+VERILATOR   ?= verilator
+VERIBLE_FMT ?= verible-verilog-format
+CLANG_FMT   ?= clang-format
+BUILD       ?= build
+
+RTL_INC     := rtl/include
+RTL_SRCS    := $(sort $(shell find rtl/src -type f -name '*.v'))
+RTL_FILES   := $(sort $(shell find rtl -type f \( -name '*.v' -o -name '*.vh' \)))
+SIM_FILES   := $(sort $(shell find sim -type f \( -name '*.cpp' -o -name '*.h' \)))
+
+VFLAGS      := -Wall -I$(RTL_INC)
+VERIBLE_OPT := --indentation_spaces=4 --column_limit=100
+
+.PHONY: all lint unit format format-check clean
+
+all: lint
+
+lint:
+	@echo "[LINT] $(RTL_SRCS)"
+	@$(VERILATOR) --lint-only $(VFLAGS) $(RTL_SRCS)
+
+unit:
+	@mkdir -p $(BUILD)/unit_$(MODULE)
+	@echo "[VL]  $(MODULE)"
+	@$(VERILATOR) --cc --exe --build -j 0 $(VFLAGS) --trace-fst \
+		--Mdir $(BUILD)/unit_$(MODULE) --top-module $(MODULE) \
+		rtl/src/$(MODULE).v sim/tb_$(MODULE).cpp -o V$(MODULE)
+	@echo "[SIM] $(MODULE)"
+	@./$(BUILD)/unit_$(MODULE)/V$(MODULE)
+
+format:
+	$(if $(RTL_FILES),@$(VERIBLE_FMT) $(VERIBLE_OPT) --inplace $(RTL_FILES))
+	$(if $(SIM_FILES),@$(CLANG_FMT) -i $(SIM_FILES))
+
+format-check:
+	$(if $(RTL_FILES),@$(VERIBLE_FMT) $(VERIBLE_OPT) --verify $(RTL_FILES))
+	$(if $(SIM_FILES),@$(CLANG_FMT) --dry-run --Werror $(SIM_FILES))
+
+clean:
+	@rm -rf $(BUILD)
