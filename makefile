@@ -4,7 +4,7 @@ CLANG_FMT   ?= clang-format
 BUILD       ?= build
 
 RTL_PKG     := $(sort $(shell find rtl/include -type f -name '*.sv'))
-RTL_SRCS    := $(sort $(shell find rtl/src -type f -name '*.sv'))
+RTL_SRCS    := $(sort $(shell find rtl -path rtl/include -prune -o -type f -name '*.sv' -print))
 RTL_FILES   := $(RTL_PKG) $(RTL_SRCS)
 SIM_FILES   := $(sort $(shell find sim -type f \( -name '*.cpp' -o -name '*.h' \)))
 
@@ -24,7 +24,7 @@ unit:
 	@echo "[VL]  $(MODULE)"
 	@$(VERILATOR) --cc --exe --build -j 0 $(VFLAGS) --trace-fst \
 		--Mdir $(BUILD)/unit_$(MODULE) --top-module $(MODULE) \
-		$(RTL_PKG) rtl/src/$(MODULE).sv sim/tb_$(MODULE).cpp -o V$(MODULE)
+		$(RTL_PKG) rtl/core/$(MODULE).sv sim/unit/$(MODULE).cpp -o V$(MODULE)
 	@echo "[SIM] $(MODULE)"
 	@./$(BUILD)/unit_$(MODULE)/V$(MODULE)
 
