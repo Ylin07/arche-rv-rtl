@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+static constexpr uint32_t TOHOST_ADDR = 0x80001000u;
+
 int main(int argc, char **argv)
 {
     Verilated::commandArgs(argc, argv);
@@ -33,26 +35,28 @@ int main(int argc, char **argv)
     tick();
     dut.rst = 0;
 
-    constexpr uint64_t MAX_CYCLES      = 100000;
-    uint64_t           cycles          = 0;
-    uint32_t           last_store_addr = 0;
-    uint32_t           last_store_val  = 0;
+    constexpr uint64_t MAX_CYCLES = 100000;
+    uint64_t           cycles     = 0;
+    uint32_t           tohost     = 0;
 
     while (cycles < MAX_CYCLES) {
         dut.clk = 0;
         dut.eval();
         tfp.dump(sim_time++);
 
-        if (dut.ebreak) {
-            std::printf("EBREAK at pc=0x%08x after %lu cycles (last store: [0x%08x] = %u)\n",
-                        dut.imem_addr, cycles, last_store_addr, last_store_val);
-            tfp.close();
-            return EXIT_SUCCESS;
+        if (dut.dmem_wstrb && dut.dmem_addr == TOHOST_ADDR) {
+            tohost = dut.dmem_wdata;
         }
 
-        if (dut.dmem_wstrb) {
-            last_store_addr = dut.dmem_addr;
-            last_store_val  = dut.dmem_wdata;
+        if (dut.ebreak) {
+            tfp.close();
+            if (tohost == 1) {
+                std::printf("PASS (%lu cycles)\n", cycles);
+                return EXIT_SUCCESS;
+            }
+            std::printf("FAIL (tohost=%u, test=%u, pc=0x%08x, cycles=%lu)\n",
+                        tohost, tohost >> 1, dut.imem_addr, cycles);
+            return EXIT_FAILURE;
         }
 
         dut.clk = 1;
