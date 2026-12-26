@@ -3,9 +3,9 @@ module lsu (
     input  logic [ 2:0] funct3,
     input  logic        store,
     input  logic [31:0] wdata,
-    input  logic [31:0] mrdata,
-    output logic [ 3:0] wstrb,
-    output logic [31:0] mwdata,
+    input  logic [31:0] mem_rdata,
+    output logic [ 3:0] mem_wstrb,
+    output logic [31:0] mem_wdata,
     output logic [31:0] rdata
 );
     // Store
@@ -19,12 +19,12 @@ module lsu (
         endcase
     end
 
-    assign wstrb  = store ? mask : 4'b0000;
-    assign mwdata = wdata << {offset, 3'b000};
+    assign mem_wstrb = store ? mask : 4'b0000;
+    assign mem_wdata = wdata << {offset, 3'b000};
 
     // Load
     logic [31:0] shifted;
-    assign shifted = mrdata >> {offset, 3'b000};
+    assign shifted = mem_rdata >> {offset, 3'b000};
 
     always_comb begin
         case (funct3)
