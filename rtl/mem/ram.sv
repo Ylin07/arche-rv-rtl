@@ -11,28 +11,33 @@ module ram #(
     input  logic [      31:0] dmem_wdata,
     output logic [      31:0] dmem_rdata
 );
-    (* ram_style = "block" *)logic [31:0] imem[WORDS];
-    (* ram_style = "block" *)logic [31:0] dmem[WORDS];
+    (* ram_style = "block" *) logic [31:0] imem[WORDS];
+    (* ram_style = "block" *) logic [31:0] dmem[WORDS];
 
-    // Instruction memory 
+    logic [31:0] dmem_raw;
+    logic [3:0] bp_wstrb;
+    logic [31:0] bp_wdata;
+
     always_ff @(posedge clk) begin
         imem_data <= imem[imem_addr];
-    end
+        dmem_raw  <= dmem[dmem_raddr];
 
-    // Data memory 
-    always_ff @(posedge clk) begin
         if (dmem_wstrb[0]) dmem[dmem_waddr][7:0] <= dmem_wdata[7:0];
         if (dmem_wstrb[1]) dmem[dmem_waddr][15:8] <= dmem_wdata[15:8];
         if (dmem_wstrb[2]) dmem[dmem_waddr][23:16] <= dmem_wdata[23:16];
         if (dmem_wstrb[3]) dmem[dmem_waddr][31:24] <= dmem_wdata[31:24];
 
-        dmem_rdata <= dmem[dmem_raddr];
-        if (dmem_raddr == dmem_waddr) begin
-            if (dmem_wstrb[0]) dmem_rdata[7:0] <= dmem_wdata[7:0];
-            if (dmem_wstrb[1]) dmem_rdata[15:8] <= dmem_wdata[15:8];
-            if (dmem_wstrb[2]) dmem_rdata[23:16] <= dmem_wdata[23:16];
-            if (dmem_wstrb[3]) dmem_rdata[31:24] <= dmem_wdata[31:24];
-        end
+        bp_wstrb <= 4'd0;
+        if (dmem_raddr == dmem_waddr) bp_wstrb <= dmem_wstrb;
+        bp_wdata <= dmem_wdata;
+    end
+
+    always_comb begin
+        dmem_rdata = dmem_raw;
+        if (bp_wstrb[0]) dmem_rdata[7:0] = bp_wdata[7:0];
+        if (bp_wstrb[1]) dmem_rdata[15:8] = bp_wdata[15:8];
+        if (bp_wstrb[2]) dmem_rdata[23:16] = bp_wdata[23:16];
+        if (bp_wstrb[3]) dmem_rdata[31:24] = bp_wdata[31:24];
     end
 
 `ifndef SYNTHESIS
