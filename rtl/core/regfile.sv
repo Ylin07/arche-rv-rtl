@@ -11,10 +11,18 @@ module regfile (
 );
     logic [31:0] regs[32];
 
-    // x0 == 0
-    assign rdata1 = (rs1 == 5'd0) ? 32'd0 : regs[rs1];
-    assign rdata2 = (rs2 == 5'd0) ? 32'd0 : regs[rs2];
+    // Combinational read with same-cycle write-through; x0 is hardwired to 0
+    always_comb begin
+        rdata1 = (rs1 == 5'd0) ? 32'd0 : regs[rs1];
+        rdata2 = (rs2 == 5'd0) ? 32'd0 : regs[rs2];
 
+        if (we && rd != 5'd0) begin
+            if (rd == rs1) rdata1 = wdata;
+            if (rd == rs2) rdata2 = wdata;
+        end
+    end
+
+    // Synchronous write on rising clock edge
     always_ff @(posedge clk) begin
         if (rst) begin
             for (int i = 0; i < 32; i++) begin
