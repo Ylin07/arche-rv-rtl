@@ -14,7 +14,15 @@ module cpu
     input  logic [31:0] dmem_rdata,
     output logic        ebreak
 );
-    // Program counter
+    // Pipeline registers
+    ifid_t ifid;
+    idex_t idex;
+    exmem_t exmem;
+    memwb_t memwb;
+
+    // ------------------------------------------------------------
+    // IF: Instruction Fetch
+    // ------------------------------------------------------------
     logic [31:0] pc;
     logic [31:0] pc4;
     logic [31:0] next_pc;
@@ -24,13 +32,19 @@ module cpu
 
     always_ff @(posedge clk) begin
         if (rst) begin
-            pc <= RESET_PC;
+            pc   <= RESET_PC;
+            ifid <= '0;
         end else begin
-            pc <= next_pc;
+            pc        <= next_pc;
+            ifid.pc   <= pc;
+            ifid.pc4  <= pc4;
+            ifid.inst <= imem_data;
         end
     end
 
-    // Decode
+    // ------------------------------------------------------------
+    // ID: Decode & Register Read
+    // ------------------------------------------------------------
     logic  [ 4:0] rs1;
     logic  [ 4:0] rs2;
     logic  [ 4:0] rd;
@@ -39,7 +53,7 @@ module cpu
     ctrl_t        ctrl;
 
     decode u_decode (
-        .inst  (imem_data),
+        .inst  (ifid.inst),
         .rs1   (rs1),
         .rs2   (rs2),
         .rd    (rd),
@@ -48,13 +62,8 @@ module cpu
         .ctrl  (ctrl)
     );
 
-    assign dmem_re = ctrl.load;
-    assign ebreak  = ctrl.ebreak;
-
-    // Register file
     logic [31:0] rdata1;
     logic [31:0] rdata2;
-    logic [31:0] wdata;
 
     regfile u_regfile (
         .clk   (clk),
@@ -63,73 +72,128 @@ module cpu
         .rs2   (rs2),
         .rdata1(rdata1),
         .rdata2(rdata2),
-        .we    (ctrl.regwe),
-        .rd    (rd),
-        .wdata (wdata)
+        .we    (memwb.regwe),
+        .rd    (memwb.rd),
+        .wdata (memwb.wdata)
     );
 
-    // ALU
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            idex <= '0;
+        end else begin
+            idex.pc     <= ifid.pc;
+            idex.pc4    <= ifid.pc4;
+            idex.rdata1 <= rdata1;
+            idex.rdata2 <= rdata2;
+            idex.imm    <= imm;
+            idex.rs1    <= rs1;
+            idex.rs2    <= rs2;
+            idex.rd     <= rd;
+            idex.funct3 <= funct3;
+            idex.ctrl   <= ctrl;
+        end
+    end
+
+    // ------------------------------------------------------------
+    // EX: Execute & Branch Resolve
+    // ------------------------------------------------------------
     logic [31:0] alu_a;
     logic [31:0] alu_b;
     logic [31:0] alu_res;
 
-    assign alu_a = ctrl.usepc ? pc : rdata1;
-    assign alu_b = ctrl.useimm ? imm : rdata2;
+    assign alu_a = idex.ctrl.usepc ? idex.pc : idex.rdata1;
+    assign alu_b = idex.ctrl.useimm ? idex.imm : idex.rdata2;
 
     alu u_alu (
         .a     (alu_a),
         .b     (alu_b),
-        .op    (ctrl.aluop),
+        .op    (idex.ctrl.aluop),
         .result(alu_res)
     );
 
-    // Branch comparator
     logic taken;
     always_comb begin
-        case (funct3)
-            3'b000:  taken = (rdata1 == rdata2);
-            3'b001:  taken = (rdata1 != rdata2);
-            3'b100:  taken = ($signed(rdata1) < $signed(rdata2));
-            3'b101:  taken = ($signed(rdata1) >= $signed(rdata2));
-            3'b110:  taken = (rdata1 < rdata2);
-            3'b111:  taken = (rdata1 >= rdata2);
+        case (idex.funct3)
+            3'b000:  taken = (idex.rdata1 == idex.rdata2);
+            3'b001:  taken = (idex.rdata1 != idex.rdata2);
+            3'b100:  taken = ($signed(idex.rdata1) < $signed(idex.rdata2));
+            3'b101:  taken = ($signed(idex.rdata1) >= $signed(idex.rdata2));
+            3'b110:  taken = (idex.rdata1 < idex.rdata2);
+            3'b111:  taken = (idex.rdata1 >= idex.rdata2);
             default: taken = 1'b0;
         endcase
     end
 
-    // Next PC select
     always_comb begin
-        if (ctrl.jalr) begin
+        if (idex.ctrl.jalr) begin
             next_pc = {alu_res[31:1], 1'b0};
-        end else if (ctrl.jal || (ctrl.branch && taken)) begin
+        end else if (idex.ctrl.jal || (idex.ctrl.branch && taken)) begin
             next_pc = alu_res;
         end else begin
             next_pc = pc4;
         end
     end
 
-    // Load-store unit
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            exmem <= '0;
+        end else begin
+            exmem.pc4    <= idex.pc4;
+            exmem.res    <= alu_res;
+            exmem.wdata  <= idex.rdata2;
+            exmem.rd     <= idex.rd;
+            exmem.funct3 <= idex.funct3;
+            exmem.rdsrc  <= idex.ctrl.rdsrc;
+            exmem.regwe  <= idex.ctrl.regwe;
+            exmem.load   <= idex.ctrl.load;
+            exmem.store  <= idex.ctrl.store;
+            exmem.ebreak <= idex.ctrl.ebreak;
+        end
+    end
+
+    // ------------------------------------------------------------
+    // MEM: Data Memory Access & Writeback Select
+    // ------------------------------------------------------------
     logic [31:0] load_data;
-    assign dmem_addr = alu_res;
+    logic [31:0] wb_data;
+
+    assign dmem_addr = exmem.res;
+    assign dmem_re   = exmem.load;
 
     lsu u_lsu (
-        .offset   (alu_res[1:0]),
-        .funct3   (funct3),
-        .store    (ctrl.store),
-        .wdata    (rdata2),
+        .offset   (exmem.res[1:0]),
+        .funct3   (exmem.funct3),
+        .store    (exmem.store),
+        .wdata    (exmem.wdata),
         .mem_rdata(dmem_rdata),
         .mem_wstrb(dmem_wstrb),
         .mem_wdata(dmem_wdata),
         .rdata    (load_data)
     );
 
-    // Writeback mux
     always_comb begin
-        case (ctrl.rdsrc)
-            RD_ALU:  wdata = alu_res;
-            RD_MEM:  wdata = load_data;
-            RD_PC4:  wdata = pc4;
-            default: wdata = 32'd0;
+        case (exmem.rdsrc)
+            RD_ALU:  wb_data = exmem.res;
+            RD_MEM:  wb_data = load_data;
+            RD_PC4:  wb_data = exmem.pc4;
+            default: wb_data = 32'd0;
         endcase
     end
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            memwb <= '0;
+        end else begin
+            memwb.wdata  <= wb_data;
+            memwb.rd     <= exmem.rd;
+            memwb.regwe  <= exmem.regwe;
+            memwb.ebreak <= exmem.ebreak;
+        end
+    end
+
+    // ------------------------------------------------------------
+    // WB: Writeback (drives regfile write port in ID)
+    // ------------------------------------------------------------
+    assign ebreak = memwb.ebreak;
+
 endmodule
