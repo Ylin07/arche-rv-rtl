@@ -77,14 +77,21 @@ module cpu
         .wdata (memwb.wdata)
     );
 
+    // WB -> ID bypass (same-cycle write and read of the same register)
+    logic [31:0] id_rdata1;
+    logic [31:0] id_rdata2;
+
+    assign id_rdata1 = (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs1) ? memwb.wdata : rdata1;
+    assign id_rdata2 = (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs2) ? memwb.wdata : rdata2;
+
     always_ff @(posedge clk) begin
         if (rst) begin
             idex <= '0;
         end else begin
             idex.pc     <= ifid.pc;
             idex.pc4    <= ifid.pc4;
-            idex.rdata1 <= rdata1;
-            idex.rdata2 <= rdata2;
+            idex.rdata1 <= id_rdata1;
+            idex.rdata2 <= id_rdata2;
             idex.imm    <= imm;
             idex.rs1    <= rs1;
             idex.rs2    <= rs2;
@@ -95,14 +102,38 @@ module cpu
     end
 
     // ------------------------------------------------------------
-    // EX: Execute & Branch Resolve
+    // EX: Forwarding, Execute & Branch Resolve
     // ------------------------------------------------------------
+    logic [31:0] mem_fwd_data;
+    logic [31:0] ex_rdata1;
+    logic [31:0] ex_rdata2;
+
+    assign mem_fwd_data = (exmem.rdsrc == RD_PC4) ? exmem.pc4 : exmem.res;
+
+    always_comb begin
+        if (exmem.regwe && !exmem.load && exmem.rd != 5'd0 && exmem.rd == idex.rs1) begin
+            ex_rdata1 = mem_fwd_data;
+        end else if (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == idex.rs1) begin
+            ex_rdata1 = memwb.wdata;
+        end else begin
+            ex_rdata1 = idex.rdata1;
+        end
+
+        if (exmem.regwe && !exmem.load && exmem.rd != 5'd0 && exmem.rd == idex.rs2) begin
+            ex_rdata2 = mem_fwd_data;
+        end else if (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == idex.rs2) begin
+            ex_rdata2 = memwb.wdata;
+        end else begin
+            ex_rdata2 = idex.rdata2;
+        end
+    end
+
     logic [31:0] alu_a;
     logic [31:0] alu_b;
     logic [31:0] alu_res;
 
-    assign alu_a = idex.ctrl.usepc ? idex.pc : idex.rdata1;
-    assign alu_b = idex.ctrl.useimm ? idex.imm : idex.rdata2;
+    assign alu_a = idex.ctrl.usepc ? idex.pc : ex_rdata1;
+    assign alu_b = idex.ctrl.useimm ? idex.imm : ex_rdata2;
 
     alu u_alu (
         .a     (alu_a),
@@ -114,12 +145,12 @@ module cpu
     logic taken;
     always_comb begin
         case (idex.funct3)
-            3'b000:  taken = (idex.rdata1 == idex.rdata2);
-            3'b001:  taken = (idex.rdata1 != idex.rdata2);
-            3'b100:  taken = ($signed(idex.rdata1) < $signed(idex.rdata2));
-            3'b101:  taken = ($signed(idex.rdata1) >= $signed(idex.rdata2));
-            3'b110:  taken = (idex.rdata1 < idex.rdata2);
-            3'b111:  taken = (idex.rdata1 >= idex.rdata2);
+            3'b000:  taken = (ex_rdata1 == ex_rdata2);
+            3'b001:  taken = (ex_rdata1 != ex_rdata2);
+            3'b100:  taken = ($signed(ex_rdata1) < $signed(ex_rdata2));
+            3'b101:  taken = ($signed(ex_rdata1) >= $signed(ex_rdata2));
+            3'b110:  taken = (ex_rdata1 < ex_rdata2);
+            3'b111:  taken = (ex_rdata1 >= ex_rdata2);
             default: taken = 1'b0;
         endcase
     end
@@ -140,7 +171,7 @@ module cpu
         end else begin
             exmem.pc4    <= idex.pc4;
             exmem.res    <= alu_res;
-            exmem.wdata  <= idex.rdata2;
+            exmem.wdata  <= ex_rdata2;
             exmem.rd     <= idex.rd;
             exmem.funct3 <= idex.funct3;
             exmem.rdsrc  <= idex.ctrl.rdsrc;
