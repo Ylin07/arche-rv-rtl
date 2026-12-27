@@ -52,4 +52,44 @@ package rv;
         logic   ebreak;
     } ctrl_t;
 
+    // Pipeline stage registers
+    typedef struct packed {
+        logic [31:0] pc;
+        logic [31:0] pc4;
+        logic [31:0] inst;
+    } ifid_t;
+
+    typedef struct packed {
+        logic [31:0] pc;
+        logic [31:0] pc4;
+        logic [31:0] rdata1;
+        logic [31:0] rdata2;
+        logic [31:0] imm;
+        logic [4:0]  rs1;
+        logic [4:0]  rs2;
+        logic [4:0]  rd;
+        logic [2:0]  funct3;
+        ctrl_t       ctrl;
+    } idex_t;
+
+    typedef struct packed {
+        logic [31:0] pc4;
+        logic [31:0] res;
+        logic [31:0] wdata;
+        logic [4:0]  rd;
+        logic [2:0]  funct3;
+        rdsrc_t      rdsrc;
+        logic        regwe;
+        logic        load;
+        logic        store;
+        logic        ebreak;
+    } exmem_t;
+
+    typedef struct packed {
+        logic [31:0] wdata;
+        logic [4:0]  rd;
+        logic        regwe;
+        logic        ebreak;
+    } memwb_t;
+
 endpackage
