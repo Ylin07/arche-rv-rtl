@@ -28,10 +28,10 @@ module top (
 
     ram u_ram (
         .clk       (clk),
-        .imem_addr (imem_addr[15:2]),
+        .imem_addr (imem_addr[14:2]),
         .imem_data (imem_data),
-        .dmem_raddr(dmem_raddr[15:2]),
-        .dmem_waddr(dmem_addr[15:2]),
+        .dmem_raddr(dmem_raddr[14:2]),
+        .dmem_waddr(dmem_addr[14:2]),
         .dmem_wstrb(dmem_wstrb),
         .dmem_wdata(dmem_wdata),
         .dmem_rdata(dmem_rdata)

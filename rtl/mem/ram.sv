@@ -1,5 +1,5 @@
 module ram #(
-    parameter int WORDS  = 16384,         // 64 KiB
+    parameter int WORDS  = 8192,          // 32 KiB per bank
     parameter int AWIDTH = $clog2(WORDS)
 ) (
     input  logic              clk,
@@ -11,19 +11,22 @@ module ram #(
     input  logic [      31:0] dmem_wdata,
     output logic [      31:0] dmem_rdata
 );
-    logic [31:0] mem[WORDS];
+    (* ram_style = "block" *)logic [31:0] imem[WORDS];
+    (* ram_style = "block" *)logic [31:0] dmem[WORDS];
 
-    // Synchronous read (infers native Xilinx Block RAM on Zynq-7020)
+    // Instruction memory 
     always_ff @(posedge clk) begin
-        imem_data  <= mem[imem_addr];
-        dmem_rdata <= mem[dmem_raddr];
+        imem_data <= imem[imem_addr];
+    end
 
-        if (dmem_wstrb[0]) mem[dmem_waddr][7:0] <= dmem_wdata[7:0];
-        if (dmem_wstrb[1]) mem[dmem_waddr][15:8] <= dmem_wdata[15:8];
-        if (dmem_wstrb[2]) mem[dmem_waddr][23:16] <= dmem_wdata[23:16];
-        if (dmem_wstrb[3]) mem[dmem_waddr][31:24] <= dmem_wdata[31:24];
+    // Data memory 
+    always_ff @(posedge clk) begin
+        if (dmem_wstrb[0]) dmem[dmem_waddr][7:0] <= dmem_wdata[7:0];
+        if (dmem_wstrb[1]) dmem[dmem_waddr][15:8] <= dmem_wdata[15:8];
+        if (dmem_wstrb[2]) dmem[dmem_waddr][23:16] <= dmem_wdata[23:16];
+        if (dmem_wstrb[3]) dmem[dmem_waddr][31:24] <= dmem_wdata[31:24];
 
-        // Write-first bypass when reading and writing the same word
+        dmem_rdata <= dmem[dmem_raddr];
         if (dmem_raddr == dmem_waddr) begin
             if (dmem_wstrb[0]) dmem_rdata[7:0] <= dmem_wdata[7:0];
             if (dmem_wstrb[1]) dmem_rdata[15:8] <= dmem_wdata[15:8];
@@ -36,10 +39,12 @@ module ram #(
     string hexfile;
     initial begin
         for (int i = 0; i < WORDS; i++) begin
-            mem[i] = 32'd0;
+            imem[i] = 32'd0;
+            dmem[i] = 32'd0;
         end
         if ($value$plusargs("hex=%s", hexfile)) begin
-            $readmemh(hexfile, mem);
+            $readmemh(hexfile, imem);
+            $readmemh(hexfile, dmem);
         end
     end
 `endif

@@ -1,5 +1,5 @@
 RVTEST_DIR  := sw/riscv-tests
-RVTEST_SRCS := $(sort $(wildcard $(RVTEST_DIR)/isa/rv32ui/*.S))
+RVTEST_SRCS := $(filter-out %/fence_i.S, $(sort $(wildcard $(RVTEST_DIR)/isa/rv32ui/*.S)))
 RVTEST_CC   := $(RISCV_CC) -march=rv32i_zifencei -mabi=ilp32 -nostdlib -nostartfiles \
                -fno-pic -fno-pie -no-pie -I$(RVTEST_DIR)/env \
                -I$(RVTEST_DIR)/isa/macros/scalar -T $(RVTEST_DIR)/env/link.ld

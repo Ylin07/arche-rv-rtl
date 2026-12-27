@@ -27,7 +27,7 @@ module cpu
     logic   [31:0] target_pc;
 
     // ------------------------------------------------------------
-    // IF: Instruction Fetch (synchronous BRAM read)
+    // IF: Instruction Fetch (synchronous BRAM)
     // ------------------------------------------------------------
     logic   [31:0] pc;
     logic   [31:0] fetch_pc;
