@@ -20,12 +20,16 @@ module cpu
     exmem_t exmem;
     memwb_t memwb;
 
+    // Hazard control signals
+    logic stall;
+    logic redirect;
+    logic [31:0] target_pc;
+
     // ------------------------------------------------------------
     // IF: Instruction Fetch
     // ------------------------------------------------------------
     logic [31:0] pc;
     logic [31:0] pc4;
-    logic [31:0] next_pc;
 
     assign imem_addr = pc;
     assign pc4       = pc + 32'd4;
@@ -34,8 +38,11 @@ module cpu
         if (rst) begin
             pc   <= RESET_PC;
             ifid <= '0;
-        end else begin
-            pc        <= next_pc;
+        end else if (redirect) begin
+            pc   <= target_pc;
+            ifid <= '0;
+        end else if (!stall) begin
+            pc        <= pc4;
             ifid.pc   <= pc;
             ifid.pc4  <= pc4;
             ifid.inst <= imem_data;
@@ -62,6 +69,9 @@ module cpu
         .ctrl  (ctrl)
     );
 
+    // Load-use hazard: stall 1 cycle and insert bubble into ID/EX
+    assign stall = idex.ctrl.load && idex.rd != 5'd0 && (idex.rd == rs1 || idex.rd == rs2);
+
     logic [31:0] rdata1;
     logic [31:0] rdata2;
 
@@ -81,11 +91,22 @@ module cpu
     logic [31:0] id_rdata1;
     logic [31:0] id_rdata2;
 
-    assign id_rdata1 = (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs1) ? memwb.wdata : rdata1;
-    assign id_rdata2 = (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs2) ? memwb.wdata : rdata2;
+    always_comb begin
+        if (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs1) begin
+            id_rdata1 = memwb.wdata;
+        end else begin
+            id_rdata1 = rdata1;
+        end
+
+        if (memwb.regwe && memwb.rd != 5'd0 && memwb.rd == rs2) begin
+            id_rdata2 = memwb.wdata;
+        end else begin
+            id_rdata2 = rdata2;
+        end
+    end
 
     always_ff @(posedge clk) begin
-        if (rst) begin
+        if (rst || redirect || stall) begin
             idex <= '0;
         end else begin
             idex.pc     <= ifid.pc;
@@ -108,7 +129,13 @@ module cpu
     logic [31:0] ex_rdata1;
     logic [31:0] ex_rdata2;
 
-    assign mem_fwd_data = (exmem.rdsrc == RD_PC4) ? exmem.pc4 : exmem.res;
+    always_comb begin
+        if (exmem.rdsrc == RD_PC4) begin
+            mem_fwd_data = exmem.pc4;
+        end else begin
+            mem_fwd_data = exmem.res;
+        end
+    end
 
     always_comb begin
         if (exmem.regwe && !exmem.load && exmem.rd != 5'd0 && exmem.rd == idex.rs1) begin
@@ -132,8 +159,19 @@ module cpu
     logic [31:0] alu_b;
     logic [31:0] alu_res;
 
-    assign alu_a = idex.ctrl.usepc ? idex.pc : ex_rdata1;
-    assign alu_b = idex.ctrl.useimm ? idex.imm : ex_rdata2;
+    always_comb begin
+        if (idex.ctrl.usepc) begin
+            alu_a = idex.pc;
+        end else begin
+            alu_a = ex_rdata1;
+        end
+
+        if (idex.ctrl.useimm) begin
+            alu_b = idex.imm;
+        end else begin
+            alu_b = ex_rdata2;
+        end
+    end
 
     alu u_alu (
         .a     (alu_a),
@@ -155,13 +193,12 @@ module cpu
         endcase
     end
 
+    assign redirect = idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken);
     always_comb begin
         if (idex.ctrl.jalr) begin
-            next_pc = {alu_res[31:1], 1'b0};
-        end else if (idex.ctrl.jal || (idex.ctrl.branch && taken)) begin
-            next_pc = alu_res;
+            target_pc = {alu_res[31:1], 1'b0};
         end else begin
-            next_pc = pc4;
+            target_pc = alu_res;
         end
     end
 
