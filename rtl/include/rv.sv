@@ -56,12 +56,6 @@ package rv;
     typedef struct packed {
         logic [31:0] pc;
         logic [31:0] pc4;
-        logic [31:0] inst;
-    } ifid_t;
-
-    typedef struct packed {
-        logic [31:0] pc;
-        logic [31:0] pc4;
         logic [31:0] rdata1;
         logic [31:0] rdata2;
         logic [31:0] imm;

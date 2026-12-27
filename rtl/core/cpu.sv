@@ -7,14 +7,17 @@ module cpu
     input  logic        rst,
     output logic [31:0] imem_addr,
     input  logic [31:0] imem_data,
-    output logic [31:0] dmem_addr,
+    output logic [31:0] dmem_raddr,
+    output logic [31:0] dmem_waddr,
     output logic        dmem_re,
     output logic [ 3:0] dmem_wstrb,
     output logic [31:0] dmem_wdata,
     input  logic [31:0] dmem_rdata,
     output logic        ebreak
 );
-    ifid_t         ifid;
+    logic          ifid_valid;
+    logic   [31:0] ifid_pc;
+    logic   [31:0] ifid_pc4;
     idex_t         idex;
     exmem_t        exmem;
     memwb_t        memwb;
@@ -24,32 +27,43 @@ module cpu
     logic   [31:0] target_pc;
 
     // ------------------------------------------------------------
-    // IF: Instruction Fetch
+    // IF: Instruction Fetch (synchronous BRAM read)
     // ------------------------------------------------------------
     logic   [31:0] pc;
-    logic   [31:0] pc4;
+    logic   [31:0] fetch_pc;
 
-    assign imem_addr = pc;
-    assign pc4       = pc + 32'd4;
+    always_comb begin
+        fetch_pc = pc;
+        if (stall) fetch_pc = ifid_pc;
+        if (redirect) fetch_pc = target_pc;
+        if (rst) fetch_pc = RESET_PC;
+    end
+
+    assign imem_addr = fetch_pc;
 
     always_ff @(posedge clk) begin
         if (rst) begin
-            pc   <= RESET_PC;
-            ifid <= '0;
-        end else if (redirect) begin
-            pc   <= target_pc;
-            ifid <= '0;
-        end else if (!stall) begin
-            pc        <= pc4;
-            ifid.pc   <= pc;
-            ifid.pc4  <= pc4;
-            ifid.inst <= imem_data;
+            pc         <= RESET_PC;
+            ifid_pc    <= RESET_PC;
+            ifid_pc4   <= RESET_PC + 32'd4;
+            ifid_valid <= 1'b0;
+        end else begin
+            pc         <= fetch_pc + 32'd4;
+            ifid_pc    <= fetch_pc;
+            ifid_pc4   <= fetch_pc + 32'd4;
+            ifid_valid <= 1'b1;
         end
     end
 
     // ------------------------------------------------------------
     // ID: Decode & Register Read
     // ------------------------------------------------------------
+    logic [31:0] id_inst;
+    always_comb begin
+        id_inst = 32'h0000_0013;  // NOP
+        if (ifid_valid) id_inst = imem_data;
+    end
+
     logic  [ 4:0] rs1;
     logic  [ 4:0] rs2;
     logic  [ 4:0] rd;
@@ -58,7 +72,7 @@ module cpu
     ctrl_t        ctrl;
 
     decode u_decode (
-        .inst  (ifid.inst),
+        .inst  (id_inst),
         .rs1   (rs1),
         .rs2   (rs2),
         .rd    (rd),
@@ -88,8 +102,8 @@ module cpu
         if (rst || redirect || stall) begin
             idex <= '0;
         end else begin
-            idex.pc     <= ifid.pc;
-            idex.pc4    <= ifid.pc4;
+            idex.pc     <= ifid_pc;
+            idex.pc4    <= ifid_pc4;
             idex.rdata1 <= rdata1;
             idex.rdata2 <= rdata2;
             idex.imm    <= imm;
@@ -159,7 +173,8 @@ module cpu
         endcase
     end
 
-    assign redirect = idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken);
+    assign redirect   = idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken);
+    assign dmem_raddr = alu_res;
 
     always_comb begin
         target_pc = alu_res;
@@ -189,8 +204,8 @@ module cpu
     logic [31:0] load_data;
     logic [31:0] wb_data;
 
-    assign dmem_addr = exmem.res;
-    assign dmem_re   = exmem.load;
+    assign dmem_waddr = exmem.res;
+    assign dmem_re    = exmem.load;
 
     lsu u_lsu (
         .offset   (exmem.res[1:0]),
