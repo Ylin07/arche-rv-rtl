@@ -7,6 +7,8 @@ module decode
     output logic  [ 4:0] rd,
     output logic  [ 2:0] funct3,
     output logic  [31:0] imm,
+    output logic         users1,
+    output logic         users2,
     output ctrl_t        ctrl
 );
     opcode_t opcode;
@@ -50,6 +52,10 @@ module decode
     assign opreg = (opcode == OP_REG);
     assign opsys = (opcode == OP_SYS);
 
+    // Source register usage 
+    assign users1 = jalr | branch | load | store | opimm | opreg;
+    assign users2 = branch | store | opreg;
+
     // Control equations
     assign ctrl.usepc = auipc | jal | branch;
     assign ctrl.useimm = ~opreg;
@@ -61,10 +67,16 @@ module decode
     assign ctrl.jalr = jalr;
     assign ctrl.ebreak = opsys && (inst == 32'h0010_0073);
 
-    assign ctrl.rdsrc = load ? RD_MEM : (jal | jalr) ? RD_PC4 : RD_ALU;
+    always_comb begin
+        ctrl.rdsrc = RD_ALU;
+        if (load) ctrl.rdsrc = RD_MEM;
+        else if (jal || jalr) ctrl.rdsrc = RD_PC4;
+    end
 
-    assign ctrl.aluop  = lui   ? ALU_PASS :
-                         opreg ? aluop_t'({alt, funct3}) :
-                         opimm ? aluop_t'({(funct3 == 3'b101) & alt, funct3}) :
-                                 ALU_ADD;
+    always_comb begin
+        ctrl.aluop = ALU_ADD;
+        if (lui) ctrl.aluop = ALU_PASS;
+        else if (opreg) ctrl.aluop = aluop_t'({alt, funct3});
+        else if (opimm) ctrl.aluop = aluop_t'({(funct3 == 3'b101) & alt, funct3});
+    end
 endmodule

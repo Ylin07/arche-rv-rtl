@@ -69,6 +69,8 @@ module cpu
     logic  [ 4:0] rd;
     logic  [ 2:0] funct3;
     logic  [31:0] imm;
+    logic         users1;
+    logic         users2;
     ctrl_t        ctrl;
 
     decode u_decode (
@@ -78,10 +80,13 @@ module cpu
         .rd    (rd),
         .funct3(funct3),
         .imm   (imm),
+        .users1(users1),
+        .users2(users2),
         .ctrl  (ctrl)
     );
 
-    assign stall = idex.ctrl.load && idex.rd != 5'd0 && (idex.rd == rs1 || idex.rd == rs2);
+    assign stall = idex.ctrl.load && idex.rd != 5'd0 &&
+                   ((users1 && idex.rd == rs1) || (users2 && idex.rd == rs2));
 
     logic [31:0] rdata1;
     logic [31:0] rdata2;

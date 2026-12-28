@@ -17,7 +17,7 @@ enum AluOp : uint8_t {
 enum RdSrc : uint8_t {
     RD_ALU = 0,
     RD_MEM = 1,
-    RD_PC4 = 2,
+    RD_PC4 = 3,
 };
 
 // Matches packed ctrl_t layout (MSB -> LSB)
