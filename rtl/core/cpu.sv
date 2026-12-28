@@ -41,6 +41,12 @@ module cpu
 
     assign imem_addr = fetch_pc;
 
+    logic [31:0] pc_next;
+    logic [31:0] target_pc4;
+
+    assign pc_next    = pc + 32'd4;
+    assign target_pc4 = target_pc + 32'd4;
+
     always_ff @(posedge clk) begin
         if (rst) begin
             pc         <= RESET_PC;
@@ -48,10 +54,19 @@ module cpu
             ifid_pc4   <= RESET_PC + 32'd4;
             ifid_valid <= 1'b0;
         end else begin
-            pc         <= fetch_pc + 32'd4;
             ifid_pc    <= fetch_pc;
-            ifid_pc4   <= fetch_pc + 32'd4;
             ifid_valid <= 1'b1;
+
+            if (redirect) begin
+                pc       <= target_pc4;
+                ifid_pc4 <= target_pc4;
+            end else if (stall) begin
+                pc       <= ifid_pc + 32'd4;
+                ifid_pc4 <= ifid_pc + 32'd4;
+            end else begin
+                pc       <= pc_next;
+                ifid_pc4 <= pc_next;
+            end
         end
     end
 
@@ -178,11 +193,15 @@ module cpu
         endcase
     end
 
+    // Dedicated PC+imm adder for branch/jal
+    logic [31:0] pc_imm;
+    assign pc_imm     = idex.pc + idex.imm;
+
     assign redirect   = idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken);
     assign dmem_raddr = alu_res;
 
     always_comb begin
-        target_pc = alu_res;
+        target_pc = pc_imm;
         if (idex.ctrl.jalr) target_pc = {alu_res[31:1], 1'b0};
     end
 
