@@ -8,7 +8,7 @@
 [![ISA](https://img.shields.io/badge/ISA-RV32I-2ea44f?style=flat-square)](#features)
 [![Tests](https://img.shields.io/badge/rv32ui-41%2F41-2ea44f?style=flat-square)](#quick-start)
 [![FPGA](https://img.shields.io/badge/FPGA-Zynq--7020-orange?style=flat-square)](#fpga-results)
-[![Fmax](https://img.shields.io/badge/Fmax-84.6%20MHz-blue?style=flat-square)](#fpga-results)
+[![Fmax](https://img.shields.io/badge/Fmax-100.9%20MHz-blue?style=flat-square)](#fpga-results)
 
 </div>
 
@@ -30,20 +30,21 @@
 | **Memory** | Harvard 32 KiB `imem` + 32 KiB `dmem` · synchronous read · write-first bypass |
 | **Target FPGA** | Alientek Navigator Zynq-7020 (`xc7z020clg400-2`) |
 | **Companion** | [`arche-rv-iss`](https://github.com/Ylin07/arche-rv-iss) |
+| **Architecture** | See [`docs/arch.md`](docs/arch.md) |
 
 ## FPGA Results
 
-Implemented in **Vivado 2026.2** on **`xc7z020clg400-2`** (`fpga/synth_top.sv`, 50 MHz target clock, post-route):
+Implemented in **Vivado 2026.2** on **`xc7z020clg400-2`** (`fpga/synth_top.sv`, 100 MHz target clock, post-route):
 
 | Metric | Used | Utilization |
 | :--- | ---: | ---: |
-| **Slice LUTs** | `1,685` | `3.17%` (of 53,200) |
+| **Slice LUTs** | `1,708` | `3.21%` (of 53,200) |
 | **LUT as Memory** | `0` | `0.00%` (of 17,400) |
 | **Block RAM (`RAMB36`)** | `8` | `5.71%` (of 140) |
 | **Slice Registers (FF)** | `1,434` | `1.35%` (of 106,400) |
 | **Bonded IOB** | `3` | `2.40%` (of 125) |
-| **WNS (@ 50 MHz)** | `+8.174 ns` | 0 failing endpoints |
-| **Estimated $F_{\max}$** | `~84.6 MHz` | — |
+| **WNS (@ 100 MHz)** | `+0.092 ns` | 0 failing endpoints |
+| **Estimated $F_{\max}$** | `~100.9 MHz` | — |
 
 ## Quick Start
 
