@@ -6,7 +6,6 @@ module muldiv (
     input  logic [31:0] a,
     input  logic [31:0] b,
     output logic        busy,
-    output logic        done,
     output logic [31:0] result
 );
     // Multiply (maps to DSP48E1)
@@ -34,6 +33,8 @@ module muldiv (
         mul_res = prod[63:32];
         if (funct3 == 3'b000) mul_res = prod[31:0];
     end
+
+    logic        done;
 
     // Divide / Remainder (64-bit rq + CLZ skip + 1-cycle fast path)
     logic        running;
@@ -77,7 +78,8 @@ module muldiv (
             divisor <= 32'd0;
             is_rem  <= 1'b0;
             neg_res <= 1'b0;
-        end else if (start && !is_mul && !running) begin
+            done    <= 1'b0;
+        end else if (start && !is_mul && !running && !done) begin
             running <= 1'b1;
             is_rem  <= funct3[1];
             divisor <= abs_b;
@@ -85,6 +87,7 @@ module muldiv (
             if (fast_div) begin
                 count   <= 6'd0;
                 neg_res <= 1'b0;
+                done    <= 1'b0;
                 rq      <= {a, 32'd0};
                 if (b == 32'd0) rq <= {a, 32'hffff_ffff};
             end else begin
@@ -98,7 +101,12 @@ module muldiv (
                 if (!rem_sub[32]) rq <= {rem_sub[31:0], rq[30:0], 1'b1};
                 else rq <= {rq[62:0], 1'b0};
             end
-            if (count <= 6'd1) running <= 1'b0;
+            if (count <= 6'd1) begin
+                running <= 1'b0;
+                done    <= 1'b1;
+            end
+        end else begin
+            done <= 1'b0;
         end
     end
 
@@ -109,8 +117,7 @@ module muldiv (
         if (neg_res) div_res = -div_res;
     end
 
-    assign busy = (start && !is_mul) || running;
-    assign done = running && (count <= 6'd1);
+    assign busy = (start && !is_mul && !done) || running;
 
     always_comb begin
         result = mul_res;

@@ -55,17 +55,17 @@ static void check_div(Vmuldiv *dut, VerilatedFstC *tfp, const char *name, uint8_
     dut->start = 0;
 
     int cycles = 0;
-    while (!dut->done && cycles < 40) {
+    while (dut->busy && cycles < 40) {
         tick(dut, tfp);
         cycles++;
     }
-    tick(dut, tfp);
     if (cycles > max_cycles) {
         g_fail++;
         std::printf("[FAIL] %-14s too slow: %d cycles\n", name, cycles);
     } else {
         check(name, dut->result, expect);
     }
+    tick(dut, tfp); // clear registered done pulse before next test
 }
 
 int main(int argc, char **argv)

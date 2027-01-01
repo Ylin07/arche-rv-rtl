@@ -65,6 +65,7 @@ module decode
     assign ctrl.branch = branch;
     assign ctrl.jal = jal;
     assign ctrl.jalr = jalr;
+    assign ctrl.muldiv = opreg && (inst[31:25] == 7'b0000001);
     assign ctrl.ebreak = opsys && (inst == 32'h0010_0073);
 
     always_comb begin

@@ -22,6 +22,8 @@ module cpu
     exmem_t        exmem;
     memwb_t        memwb;
 
+    logic          load_use;
+    logic          md_busy;
     logic          stall;
     logic          redirect;
     logic   [31:0] target_pc;
@@ -100,8 +102,9 @@ module cpu
         .ctrl  (ctrl)
     );
 
-    assign stall = idex.ctrl.load && idex.rd != 5'd0 &&
-                   ((users1 && idex.rd == rs1) || (users2 && idex.rd == rs2));
+    assign load_use = idex.ctrl.load && idex.rd != 5'd0 &&
+                      ((users1 && idex.rd == rs1) || (users2 && idex.rd == rs2));
+    assign stall = load_use || md_busy;
 
     logic [31:0] rdata1;
     logic [31:0] rdata2;
@@ -119,7 +122,11 @@ module cpu
     );
 
     always_ff @(posedge clk) begin
-        if (rst || redirect || stall) begin
+        if (rst || redirect) begin
+            idex <= '0;
+        end else if (md_busy) begin
+            idex <= idex;
+        end else if (load_use) begin
             idex <= '0;
         end else begin
             idex.pc     <= ifid_pc;
@@ -180,6 +187,25 @@ module cpu
         .result(alu_res)
     );
 
+
+    logic [31:0] md_res;
+
+    muldiv u_muldiv (
+        .clk   (clk),
+        .rst   (rst),
+        .start (idex.ctrl.muldiv),
+        .funct3(idex.funct3),
+        .a     (ex_rdata1),
+        .b     (ex_rdata2),
+        .busy  (md_busy),
+        .result(md_res)
+    );
+
+    logic [31:0] ex_res;
+    always_comb begin
+        ex_res = alu_res;
+        if (idex.ctrl.muldiv) ex_res = md_res;
+    end
     logic taken;
     always_comb begin
         case (idex.funct3)
@@ -195,9 +221,9 @@ module cpu
 
     // Dedicated PC+imm adder for branch/jal
     logic [31:0] pc_imm;
-    assign pc_imm     = idex.pc + idex.imm;
+    assign pc_imm = idex.pc + idex.imm;
 
-    assign redirect   = idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken);
+    assign redirect = !md_busy && (idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken));
     assign dmem_raddr = alu_res;
 
     always_comb begin
@@ -206,11 +232,11 @@ module cpu
     end
 
     always_ff @(posedge clk) begin
-        if (rst) begin
+        if (rst || md_busy) begin
             exmem <= '0;
         end else begin
             exmem.pc4    <= idex.pc4;
-            exmem.res    <= alu_res;
+            exmem.res    <= ex_res;
             exmem.wdata  <= ex_rdata2;
             exmem.rd     <= idex.rd;
             exmem.funct3 <= idex.funct3;

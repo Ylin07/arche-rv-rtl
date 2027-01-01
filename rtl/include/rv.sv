@@ -49,6 +49,7 @@ package rv;
         logic   branch;
         logic   jal;
         logic   jalr;
+        logic   muldiv;
         logic   ebreak;
     } ctrl_t;
 
