@@ -1,4 +1,4 @@
-test: add rv32um regression suiteRVTEST_DIR  := sw/riscv-tests
+RVTEST_DIR  := sw/riscv-tests
 RVTEST_SRCS := $(filter-out %/fence_i.S, $(sort $(wildcard $(RVTEST_DIR)/isa/rv32ui/*.S $(RVTEST_DIR)/isa/rv32um/*.S)))
 RVTEST_CC   := $(RISCV_CC) -march=rv32im_zifencei -mabi=ilp32 -nostdlib -nostartfiles \
                -fno-pic -fno-pie -no-pie -I$(RVTEST_DIR)/env \
