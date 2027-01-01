@@ -206,30 +206,22 @@ module cpu
         ex_res = alu_res;
         if (idex.ctrl.muldiv) ex_res = md_res;
     end
-    logic taken;
-    always_comb begin
-        case (idex.funct3)
-            3'b000:  taken = (ex_rdata1 == ex_rdata2);
-            3'b001:  taken = (ex_rdata1 != ex_rdata2);
-            3'b100:  taken = ($signed(ex_rdata1) < $signed(ex_rdata2));
-            3'b101:  taken = ($signed(ex_rdata1) >= $signed(ex_rdata2));
-            3'b110:  taken = (ex_rdata1 < ex_rdata2);
-            3'b111:  taken = (ex_rdata1 >= ex_rdata2);
-            default: taken = 1'b0;
-        endcase
-    end
+    branch u_branch (
+        .funct3     (idex.funct3),
+        .pc         (idex.pc),
+        .imm        (idex.imm),
+        .rdata1     (ex_rdata1),
+        .rdata2     (ex_rdata2),
+        .jalr_target(alu_res[31:1]),
+        .is_branch  (idex.ctrl.branch),
+        .is_jal     (idex.ctrl.jal),
+        .is_jalr    (idex.ctrl.jalr),
+        .hold       (md_busy),
+        .redirect   (redirect),
+        .target_pc  (target_pc)
+    );
 
-    // Dedicated PC+imm adder for branch/jal
-    logic [31:0] pc_imm;
-    assign pc_imm = idex.pc + idex.imm;
-
-    assign redirect = !md_busy && (idex.ctrl.jalr || idex.ctrl.jal || (idex.ctrl.branch && taken));
     assign dmem_raddr = alu_res;
-
-    always_comb begin
-        target_pc = pc_imm;
-        if (idex.ctrl.jalr) target_pc = {alu_res[31:1], 1'b0};
-    end
 
     always_ff @(posedge clk) begin
         if (rst || md_busy) begin
