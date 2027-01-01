@@ -38,10 +38,15 @@ static void check_mul(Vmuldiv *dut, VerilatedFstC *tfp, const char *name, uint8_
     dut->funct3 = f3;
     dut->a      = a;
     dut->b      = b;
-    dut->eval();
-    tfp->dump(g_time++);
-    check(name, dut->result, expect);
+    tick(dut, tfp);
+    if (dut->busy) {
+        g_fail++;
+        std::printf("[FAIL] %-14s still busy after 1 cycle\n", name);
+    } else {
+        check(name, dut->result, expect);
+    }
     dut->start = 0;
+    tick(dut, tfp); // clear registered done pulse before next test
 }
 
 static void check_div(Vmuldiv *dut, VerilatedFstC *tfp, const char *name, uint8_t f3,
